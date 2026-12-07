@@ -116,29 +116,29 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onNewGame: () -> Unit) {
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { showScore = true }, containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = androidx.compose.ui.graphics.Color.White) {
-                Text("Score round", fontSize = 16.sp)
-            }
+        bottomBar = {
+            Button(
+                onClick = { showScore = true },
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp).height(52.dp),
+            ) { Text("Score round", fontSize = 18.sp) }
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            Modifier.padding(pad).fillMaxSize().padding(12.dp, 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (game.isOver) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Game over!", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            Text("Winner: " + game.winners().joinToString(" & ") { it.name }, fontSize = 18.sp)
-                        }
-                    }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Text(
+                        "Game over! Winner: " + game.winners().joinToString(" & ") { it.name },
+                        Modifier.padding(10.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    )
                 }
             }
-            items(game.standings(), key = { it.id }) { p -> PlayerCard(game, p, isWinner = p in game.winners()) }
+            val winners = game.winners()
+            game.standings().forEach { p ->
+                PlayerCard(game, p, isWinner = p in winners, compact = game.players.size > 4, modifier = Modifier.weight(1f))
+            }
         }
     }
 
@@ -157,41 +157,42 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onNewGame: () -> Unit) {
 }
 
 @Composable
-fun PlayerCard(game: Game, p: Player, isWinner: Boolean) {
+fun PlayerCard(game: Game, p: Player, isWinner: Boolean, compact: Boolean, modifier: Modifier = Modifier) {
     val done = game.phasesDone(p.id)
     val finished = game.finished(p.id)
+    val circle = if (compact) 46.dp else 64.dp
     Card(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isWinner) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         ),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(p.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (compact) 4.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.name, fontSize = if (compact) 18.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    if (finished) "All 10 phases complete" else PHASES[game.currentPhase(p.id) - 1],
+                    fontSize = 14.sp, maxLines = 1,
+                )
+                LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.fillMaxWidth(0.8f))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 12.dp)) {
+                Box(
+                    Modifier.size(circle).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        if (finished) "All 10 phases complete" else PHASES[game.currentPhase(p.id) - 1],
-                        fontSize = 14.sp,
+                        if (finished) "✓" else "${game.currentPhase(p.id)}",
+                        fontSize = if (compact) 24.sp else 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White,
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(72.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (finished) "✓" else "${game.currentPhase(p.id)}",
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = androidx.compose.ui.graphics.Color.White,
-                        )
-                    }
-                    Text("${game.score(p.id)} pts", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("${game.score(p.id)} pts", fontSize = if (compact) 15.sp else 18.sp, fontWeight = FontWeight.Bold)
             }
-            LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.fillMaxWidth())
-            Text("$done / 10 phases done", fontSize = 12.sp)
         }
     }
 }
