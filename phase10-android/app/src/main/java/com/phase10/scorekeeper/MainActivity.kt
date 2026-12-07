@@ -3,7 +3,9 @@ package com.phase10.scorekeeper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -169,13 +171,23 @@ fun PlayerCard(game: Game, p: Player, isWinner: Boolean) {
                 Column(Modifier.weight(1f)) {
                     Text(p.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (finished) "All 10 phases complete" else "Phase ${game.currentPhase(p.id)}: ${PHASES[game.currentPhase(p.id) - 1]}",
+                        if (finished) "All 10 phases complete" else PHASES[game.currentPhase(p.id) - 1],
                         fontSize = 14.sp,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("${game.score(p.id)}", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("points", fontSize = 12.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(72.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (finished) "✓" else "${game.currentPhase(p.id)}",
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                    Text("${game.score(p.id)} pts", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
             LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.fillMaxWidth())
