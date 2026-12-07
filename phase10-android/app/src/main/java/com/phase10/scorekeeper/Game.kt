@@ -95,6 +95,8 @@ data class Game(
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("phase10", Context.MODE_PRIVATE)
     fun load(): Game = Game.fromJson(prefs.getString("game", null))
+    fun loadTheme(): Int = prefs.getInt("theme", 1).coerceIn(0, THEMES.size - 1)
+    fun saveTheme(i: Int) { prefs.edit().putInt("theme", i).apply() }
     fun save(game: Game) {
         prefs.edit().putString("game", game.toJson()).apply()
     }

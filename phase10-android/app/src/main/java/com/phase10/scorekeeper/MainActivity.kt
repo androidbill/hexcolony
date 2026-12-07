@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
@@ -25,8 +28,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val store = Store(applicationContext)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFFC62828))) {
+            var themeIdx by remember { mutableIntStateOf(store.loadTheme()) }
+            var showTheme by remember { mutableStateOf(false) }
+            val theme = THEMES[themeIdx]
+            SideEffect {
+                window.setBackgroundDrawable(ColorDrawable(theme.scheme.background.toArgb()))
+                window.statusBarColor = theme.scheme.background.toArgb()
+                window.navigationBarColor = theme.scheme.background.toArgb()
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !theme.dark
+                    isAppearanceLightNavigationBars = !theme.dark
+                }
+            }
+            CompositionLocalProvider(LocalAppTheme provides theme) {
+            MaterialTheme(colorScheme = theme.scheme) {
                 Surface(Modifier.fillMaxSize()) {
+                    if (showTheme) ThemeDialog(themeIdx, onPick = { themeIdx = it; store.saveTheme(it) }, onDismiss = { showTheme = false })
                     var game by remember { mutableStateOf(store.load()) }
                     var setupNames by remember { mutableStateOf(game.players.map { it.name }) }
                     var setup by remember { mutableStateOf(game.players.isEmpty()) }
@@ -35,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     if (setup) {
                         SetupScreen(
                             initial = setupNames,
+                            onTheme = { showTheme = true },
                             onStart = { names ->
                                 change(Game(names.mapIndexed { i, n -> Player(i + 1L, n) }))
                                 setupNames = names
@@ -42,25 +60,29 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     } else {
-                        GameScreen(game, change, onNewGame = {
+                        GameScreen(game, change, onTheme = { showTheme = true }, onNewGame = {
                             setupNames = game.players.map { it.name }
                             setup = true
                         })
                     }
                 }
             }
+            }
         }
     }
 }
 
 @Composable
-fun SetupScreen(initial: List<String>, onStart: (List<String>) -> Unit) {
+fun SetupScreen(initial: List<String>, onTheme: () -> Unit, onStart: (List<String>) -> Unit) {
     var names by remember { mutableStateOf(if (initial.size >= 2) initial else listOf("", "")) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Phase 10", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Phase 10", fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onTheme) { Text("Theme") }
+        }
         Text("Who's playing?", fontSize = 18.sp)
         names.forEachIndexed { i, n ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,6 +103,7 @@ fun SetupScreen(initial: List<String>, onStart: (List<String>) -> Unit) {
         }
         Button(
             onClick = { onStart(names.mapIndexed { i, n -> n.trim().ifEmpty { "Player ${i + 1}" } }) },
+            colors = ButtonDefaults.buttonColors(containerColor = LocalAppTheme.current.accent, contentColor = LocalAppTheme.current.onAccent),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text("Start game", fontSize = 18.sp) }
     }
@@ -88,7 +111,7 @@ fun SetupScreen(initial: List<String>, onStart: (List<String>) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GameScreen(game: Game, change: (Game) -> Unit, onNewGame: () -> Unit) {
+fun GameScreen(game: Game, change: (Game) -> Unit, onTheme: () -> Unit, onNewGame: () -> Unit) {
     var showScore by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showPhases by remember { mutableStateOf(false) }
@@ -110,6 +133,7 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onNewGame: () -> Unit) {
                                 enabled = game.rounds.isNotEmpty(),
                                 onClick = { menu = false; change(game.copy(rounds = game.rounds.dropLast(1))) },
                             )
+                            DropdownMenuItem(text = { Text("Color theme") }, onClick = { menu = false; onTheme() })
                             DropdownMenuItem(text = { Text("New game") }, onClick = { menu = false; confirmNew = true })
                         }
                     }
@@ -119,6 +143,7 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onNewGame: () -> Unit) {
         bottomBar = {
             Button(
                 onClick = { showScore = true },
+                colors = ButtonDefaults.buttonColors(containerColor = LocalAppTheme.current.accent, contentColor = LocalAppTheme.current.onAccent),
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp).height(52.dp),
             ) { Text("Score round", fontSize = 18.sp) }
         },
@@ -181,14 +206,14 @@ fun PlayerCard(game: Game, p: Player, isWinner: Boolean, compact: Boolean, modif
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 12.dp)) {
                 Box(
-                    Modifier.size(circle).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    Modifier.size(circle).background(LocalAppTheme.current.accent, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (finished) "✓" else "${game.currentPhase(p.id)}",
                         fontSize = if (compact) 24.sp else 32.sp,
                         fontWeight = FontWeight.Bold,
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = LocalAppTheme.current.onAccent,
                     )
                 }
                 Text("${game.score(p.id)} pts", fontSize = if (compact) 15.sp else 18.sp, fontWeight = FontWeight.Bold)
