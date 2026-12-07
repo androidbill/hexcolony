@@ -25,9 +25,20 @@ data class Round(val points: Map<Long, Int>, val completed: Set<Long>)
 data class Game(
     val players: List<Player> = emptyList(),
     val rounds: List<Round> = emptyList(),
+    /** Manual phase corrections per player, added to the phases counted from rounds. */
+    val phaseOffset: Map<Long, Int> = emptyMap(),
 ) {
     /** Phases finished by this player (0..10). Everything is derived from the round log, so undo is trivial. */
-    fun phasesDone(id: Long): Int = rounds.count { id in it.completed }.coerceAtMost(PHASES.size)
+    fun phasesDone(id: Long): Int =
+        (rounds.count { id in it.completed } + (phaseOffset[id] ?: 0)).coerceIn(0, PHASES.size)
+
+    fun rename(id: Long, name: String): Game = copy(players = players.map { if (it.id == id) it.copy(name = name) else it })
+
+    /** Force a player's current phase (1..10) without touching round history. */
+    fun withPhase(id: Long, phase: Int): Game {
+        val counted = rounds.count { id in it.completed }
+        return copy(phaseOffset = phaseOffset + (id to (phase.coerceIn(1, PHASES.size) - 1 - counted)))
+    }
 
     /** Phase the player is currently trying to make (1..10), or 10 if they are done. */
     fun currentPhase(id: Long): Int = (phasesDone(id) + 1).coerceAtMost(PHASES.size)
@@ -54,6 +65,7 @@ data class Game(
         put("players", JSONArray().apply {
             players.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
         })
+        put("offsets", JSONObject().apply { phaseOffset.forEach { (k, v) -> put(k.toString(), v) } })
         put("rounds", JSONArray().apply {
             rounds.forEach { r ->
                 put(JSONObject().apply {
@@ -84,7 +96,9 @@ data class Game(
                         (0 until comp.length()).map { i -> comp.getLong(i) }.toSet(),
                     )
                 }
-                Game(players, rounds)
+                val off = o.optJSONObject("offsets")
+                val offsets = off?.keys()?.asSequence()?.associate { k -> k.toLong() to off.getInt(k) } ?: emptyMap()
+                Game(players, rounds, offsets)
             } catch (e: Exception) {
                 Game()
             }

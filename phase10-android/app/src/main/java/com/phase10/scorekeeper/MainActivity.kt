@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
@@ -117,6 +119,7 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onTheme: () -> Unit, onNewGam
     var showPhases by remember { mutableStateOf(false) }
     var confirmNew by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Player?>(null) }
 
     Scaffold(
         topBar = {
@@ -162,11 +165,17 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onTheme: () -> Unit, onNewGam
             }
             val winners = game.winners()
             game.standings().forEach { p ->
-                PlayerCard(game, p, isWinner = p in winners, compact = game.players.size > 4, modifier = Modifier.weight(1f))
+                PlayerCard(game, p, isWinner = p in winners, compact = game.players.size > 4,
+                    onClick = { editing = p }, modifier = Modifier.weight(1f))
             }
         }
     }
 
+    editing?.let { p ->
+        EditPlayerDialog(game, p, onDismiss = { editing = null }) { name, phase ->
+            change(game.rename(p.id, name).withPhase(p.id, phase)); editing = null
+        }
+    }
     if (showScore) ScoreDialog(game, onDismiss = { showScore = false }) { round ->
         change(game.copy(rounds = game.rounds + round)); showScore = false
     }
@@ -182,12 +191,12 @@ fun GameScreen(game: Game, change: (Game) -> Unit, onTheme: () -> Unit, onNewGam
 }
 
 @Composable
-fun PlayerCard(game: Game, p: Player, isWinner: Boolean, compact: Boolean, modifier: Modifier = Modifier) {
+fun PlayerCard(game: Game, p: Player, isWinner: Boolean, compact: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val done = game.phasesDone(p.id)
     val finished = game.finished(p.id)
     val circle = if (compact) 46.dp else 64.dp
     Card(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().clip(CardDefaults.shape).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (isWinner) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -310,5 +319,35 @@ fun PhasesDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+fun EditPlayerDialog(game: Game, p: Player, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf(p.name) }
+    var phase by remember { mutableIntStateOf(game.currentPhase(p.id)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit player") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, label = { Text("Name") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Current phase", fontWeight = FontWeight.Bold)
+                Row(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(onClick = { phase = (phase - 1).coerceAtLeast(1) }, enabled = phase > 1) { Text("−", fontSize = 22.sp) }
+                    Text("$phase", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    FilledTonalButton(onClick = { phase = (phase + 1).coerceAtMost(PHASES.size) }, enabled = phase < PHASES.size) { Text("+", fontSize = 22.sp) }
+                }
+                Text(PHASES[phase - 1], modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name.trim().ifEmpty { p.name }, phase) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
